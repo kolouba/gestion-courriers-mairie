@@ -1,0 +1,14 @@
+{
+  "name": "Gestion des courriers",
+  "short_name": "Courriers",
+  "description": "Gestion locale et hors ligne des courriers d'une mairie",
+  "lang": "fr",
+  "start_url": "./#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f8",
+  "theme_color": "#087b9c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

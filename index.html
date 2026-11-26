@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#087b9c">
+  <meta name="description" content="Gestion des courriers d'une mairie : archives cloud et édition hors ligne">
+  <title>Gestion des courriers</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="boot-screen" class="boot-screen">
+    <div class="boot-mark">GC</div>
+    <div class="boot-title">Gestion des courriers</div>
+    <div class="boot-subtitle">Ouverture de l’espace local sécurisé…</div>
+    <div class="spinner"></div>
+  </div>
+
+  <div id="auth-screen" class="auth-screen hidden"></div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" id="brand-icon"></div>
+        <div>
+          <div class="brand-name">Courriers</div>
+          <div class="brand-caption" id="brand-caption">MAIRIE</div>
+        </div>
+      </div>
+      <div class="today-line" id="today-line"></div>
+      <div class="quick-counts">
+        <button type="button" data-nav="incoming"><span>Boîte de réception</span><strong id="count-incoming">0</strong></button>
+        <button type="button" data-nav="outgoing"><span>Éléments expédiés</span><strong id="count-outgoing">0</strong></button>
+      </div>
+      <button type="button" class="dashboard-button" data-nav="dashboard" id="dashboard-button"></button>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <button type="button" data-nav="outgoing" id="nav-outgoing"><span class="nav-chevron">+</span></button>
+        <button type="button" data-nav="incoming" id="nav-incoming"><span class="nav-chevron">+</span></button>
+        <button type="button" data-nav="internal" id="nav-internal"><span class="nav-chevron">+</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button type="button" data-nav="settings" id="nav-settings"></button>
+        <div class="offline-badge"><span class="status-dot"></span> Mode hors ligne · données locales</div>
+        <div class="user-card">
+          <div class="avatar" id="user-avatar"></div>
+          <div class="user-meta"><strong id="user-name"></strong><span id="user-role"></span></div>
+          <button type="button" class="icon-button light" id="logout-button" title="Se déconnecter" aria-label="Se déconnecter"></button>
+        </div>
+      </div>
+    </aside>
+    <main class="main-content" id="main-content">
+      <div class="mobile-topbar">
+        <button type="button" class="icon-button" id="mobile-menu" aria-label="Ouvrir le menu"></button>
+        <strong>Courriers</strong>
+        <span class="offline-mini"><span class="status-dot"></span> Hors ligne</span>
+      </div>
+      <div id="view-container"></div>
+    </main>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <script src="cloud.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

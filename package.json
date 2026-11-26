@@ -1,0 +1,23 @@
+{
+  "name": "gestion-courriers-mairie",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gestion des courriers d’une mairie : édition hors ligne et version cloud Vercel.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check app.js && node --check cloud.js && node --check sw.js",
+    "dev": "npx --yes vercel@67.0.0 dev",
+    "deploy": "npx --yes vercel@67.0.0 deploy --prod"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.1",
+    "@vercel/blob": "2.4.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.0"
+  }
+}
