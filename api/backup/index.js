@@ -59,34 +59,45 @@ export default async function handler(req, res) {
     const currentAdmin = data.users.find(user => user.id === admin.id && user.active !== false);
     if (!currentAdmin) throw new HttpError(400, 'La sauvegarde doit contenir le compte administrateur actuellement connecté et actif.');
 
+    for (const user of data.users) {
+      if (!/^[a-f0-9]{32}$/.test(user.salt || '') || !/^[a-f0-9]{64}$/.test(user.passwordHash || '')) {
+        throw new HttpError(400, 'Un compte de la sauvegarde est invalide.');
+      }
+    }
+    const groups = [
+      ['directions', data.directions],
+      ['services', data.services],
+      ['mails', data.mails],
+      ['meta', data.meta]
+    ];
+    for (const [kind, records] of groups) {
+      for (const record of records) {
+        const recordId = kind === 'meta' ? (record.id || record.key || 'settings') : record.id;
+        if (!recordId) throw new HttpError(400, `Un identifiant est absent dans « ${kind} ».`);
+      }
+    }
+
     const oldFiles = await sql`SELECT blob_url FROM attachments`;
-    await sql.transaction(async tx => {
-      await tx`DELETE FROM app_sessions`;
-      await tx`DELETE FROM attachments`;
-      await tx`DELETE FROM app_records`;
-      await tx`DELETE FROM mail_counters`;
-      await tx`DELETE FROM app_users`;
-      for (const user of data.users) {
-        if (!/^[a-f0-9]{32}$/.test(user.salt || '') || !/^[a-f0-9]{64}$/.test(user.passwordHash || '')) throw new HttpError(400, 'Un compte de la sauvegarde est invalide.');
-        await tx`
-          INSERT INTO app_users (id, username, full_name, role, active, password_hash, salt, created_at, updated_at)
-          VALUES (${user.id}, ${user.username}, ${user.fullName}, ${user.role === 'admin' ? 'admin' : 'agent'}, ${user.active !== false}, ${user.passwordHash}, ${user.salt}, ${user.createdAt}, ${user.updatedAt || user.createdAt})
-        `;
+    const queries = [
+      sql`DELETE FROM app_sessions`,
+      sql`DELETE FROM attachments`,
+      sql`DELETE FROM app_records`,
+      sql`DELETE FROM mail_counters`,
+      sql`DELETE FROM app_users`
+    ];
+    for (const user of data.users) {
+      queries.push(sql`
+        INSERT INTO app_users (id, username, full_name, role, active, password_hash, salt, created_at, updated_at)
+        VALUES (${user.id}, ${user.username}, ${user.fullName}, ${user.role === 'admin' ? 'admin' : 'agent'}, ${user.active !== false}, ${user.passwordHash}, ${user.salt}, ${user.createdAt}, ${user.updatedAt || user.createdAt})
+      `);
+    }
+    for (const [kind, records] of groups) {
+      for (const record of records) {
+        const recordId = kind === 'meta' ? (record.id || record.key || 'settings') : record.id;
+        queries.push(sql`INSERT INTO app_records (kind, id, data) VALUES (${kind}, ${recordId}, ${JSON.stringify(record)}::jsonb)`);
       }
-      const groups = [
-        ['directions', data.directions],
-        ['services', data.services],
-        ['mails', data.mails],
-        ['meta', data.meta]
-      ];
-      for (const [kind, records] of groups) {
-        for (const record of records) {
-          const recordId = kind === 'meta' ? (record.id || record.key || 'settings') : record.id;
-          if (!recordId) throw new HttpError(400, `Un identifiant est absent dans « ${kind} ».`);
-          await tx`INSERT INTO app_records (kind, id, data) VALUES (${kind}, ${recordId}, ${JSON.stringify(record)}::jsonb)`;
-        }
-      }
-    });
+    }
+    await sql.transaction(queries);
     for (const file of oldFiles) await deleteBlob(file.blob_url).catch(() => {});
     const token = await createSession(admin.id);
     res.setHeader('Set-Cookie', sessionCookie(token, req));

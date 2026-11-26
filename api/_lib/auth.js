@@ -138,23 +138,35 @@ export async function setupAdministrator(data) {
   const salt = randomSalt();
   const passwordHash = hashPassword(password, salt);
   const now = new Date().toISOString();
+  const userId = `user-${randomBytes(12).toString('hex')}`;
+  const settings = {
+    key: 'settings',
+    value: {
+      organization: cleanText(data.organization, 120).toUpperCase() || 'MAIRIE',
+      city: cleanText(data.city, 100),
+      country: 'Côte d’Ivoire',
+      updatedAt: now
+    }
+  };
   const sql = getSql();
-  return sql.transaction(async tx => {
-    await tx`SELECT pg_advisory_xact_lock(4815162342)`;
-    const existing = await tx`SELECT id FROM app_users LIMIT 1`;
-    if (existing.length) throw new HttpError(409, 'Un compte administrateur existe déjà.');
-    const rows = await tx`
+  const results = await sql.transaction([
+    sql`SELECT pg_advisory_xact_lock(4815162342)`,
+    sql`
       INSERT INTO app_users (id, username, full_name, role, active, password_hash, salt, created_at, updated_at)
-      VALUES (${`user-${randomBytes(12).toString('hex')}`}, ${username}, ${fullName}, 'admin', true, ${passwordHash}, ${salt}, ${now}, ${now})
+      SELECT ${userId}, ${username}, ${fullName}, 'admin', true, ${passwordHash}, ${salt}, ${now}, ${now}
+      WHERE NOT EXISTS (SELECT 1 FROM app_users)
       RETURNING *
-    `;
-    await tx`
+    `,
+    sql`
       INSERT INTO app_records (kind, id, data, updated_at)
-      VALUES ('meta', 'settings', ${JSON.stringify({ key: 'settings', value: { organization: cleanText(data.organization, 120).toUpperCase() || 'MAIRIE', city: cleanText(data.city, 100), country: 'Côte d’Ivoire', updatedAt: now } })}::jsonb, ${now})
+      SELECT 'meta', 'settings', ${JSON.stringify(settings)}::jsonb, ${now}
+      WHERE EXISTS (SELECT 1 FROM app_users WHERE id = ${userId})
       ON CONFLICT (kind, id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at
-    `;
-    return mapUser(rows[0]);
-  });
+    `
+  ]);
+  const rows = results[1];
+  if (!rows.length) throw new HttpError(409, 'Un compte administrateur existe déjà.');
+  return mapUser(rows[0]);
 }
 
 export function canEditMail(user, mail) {

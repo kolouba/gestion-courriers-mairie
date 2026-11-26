@@ -17,21 +17,30 @@ import attachmentsHandler from '../api/attachments/index.js';
 import attachmentHandler from '../api/attachments/[id].js';
 
 function sqlAdapter(db) {
-  const sql = async (strings, ...values) => {
+  const execute = async (text, values = []) => (await db.query(text, values)).rows;
+  const sql = (strings, ...values) => {
     let text = '';
     for (let index = 0; index < strings.length; index += 1) {
       text += strings[index];
       if (index < values.length) text += `$${index + 1}`;
     }
-    return (await db.query(text, values)).rows;
+    return {
+      text,
+      values,
+      execute: () => execute(text, values),
+      then(resolve, reject) { return execute(text, values).then(resolve, reject); }
+    };
   };
-  sql.unsafe = text => db.query(text).then(result => result.rows);
-  sql.transaction = async callback => {
+  sql.unsafe = text => execute(text);
+  sql.query = (text, values = []) => execute(text, values);
+  sql.transaction = async queries => {
+    if (!Array.isArray(queries)) throw new Error('L’adaptateur de test attend une liste de requêtes.');
     await db.exec('BEGIN');
     try {
-      const result = await callback(sql);
+      const results = [];
+      for (const query of queries) results.push(await query.execute());
       await db.exec('COMMIT');
-      return result;
+      return results;
     } catch (error) {
       await db.exec('ROLLBACK');
       throw error;

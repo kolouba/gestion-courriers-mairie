@@ -93,27 +93,47 @@ export async function updateUser(id, data, admin) {
 export async function allocateReference(sql, type) {
   if (!TYPE_CODES[type]) throw new HttpError(400, 'Type de courrier invalide.');
   const year = new Date().getFullYear();
-  return sql.transaction(async tx => {
-    await tx`SELECT pg_advisory_xact_lock(20261126)`;
-    const current = await tx`SELECT value FROM mail_counters WHERE year = ${year} AND type = ${type} LIMIT 1`;
-    let value = current[0]?.value || 0;
-    if (!value) {
-      const rows = await tx`SELECT data FROM app_records WHERE kind = 'mails'`;
-      const prefix = `${year}/${TYPE_CODES[type]}`;
-      value = rows.reduce((max, row) => {
-        const reference = String(row.data?.reference || '');
-        if (!reference.startsWith(prefix)) return max;
-        const number = Number(reference.slice(prefix.length));
-        return Number.isFinite(number) ? Math.max(max, number) : max;
-      }, 0);
-    }
-    value += 1;
-    await tx`
-      INSERT INTO mail_counters (year, type, value) VALUES (${year}, ${type}, ${value})
+  const prefix = `${year}/${TYPE_CODES[type]}`;
+  const rows = await sql`
+    WITH locked AS MATERIALIZED (
+      SELECT pg_advisory_xact_lock(20261126)
+    ),
+    existing_counter AS (
+      SELECT counter.value
+      FROM mail_counters counter
+      CROSS JOIN locked
+      WHERE counter.year = ${year} AND counter.type = ${type}
+    ),
+    existing_mails AS (
+      SELECT COALESCE(MAX(
+        CASE
+          WHEN mail_record.data->>'reference' LIKE ${`${prefix}%`}
+            AND substr(mail_record.data->>'reference', ${prefix.length + 1}) ~ '^[0-9]+$'
+          THEN substr(mail_record.data->>'reference', ${prefix.length + 1})::integer
+          ELSE 0
+        END
+      ), 0)::integer AS value
+      FROM app_records mail_record
+      CROSS JOIN locked
+      WHERE mail_record.kind = 'mails'
+    ),
+    next_counter AS (
+      SELECT GREATEST(
+        COALESCE((SELECT value FROM existing_counter), 0),
+        (SELECT value FROM existing_mails)
+      ) + 1 AS value
+    ),
+    updated_counter AS (
+      INSERT INTO mail_counters (year, type, value)
+      SELECT ${year}, ${type}, value FROM next_counter
       ON CONFLICT (year, type) DO UPDATE SET value = EXCLUDED.value
-    `;
-    return { reference: `${year}/${TYPE_CODES[type]}${String(value).padStart(6, '0')}`, number: value };
-  });
+      RETURNING value
+    )
+    SELECT value FROM updated_counter
+  `;
+  const value = rows[0]?.value;
+  if (!Number.isInteger(value)) throw new Error('Le compteur de référence n’a pas pu être calculé.');
+  return { reference: `${prefix}${String(value).padStart(6, '0')}`, number: value };
 }
 
 export function filterReadableRecords(kind, records, user) {

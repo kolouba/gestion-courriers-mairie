@@ -21,7 +21,7 @@ export async function ensureSchema() {
   if (!schemaPromise) {
     schemaPromise = (async () => {
       const sql = getSql();
-      for (const statement of SCHEMA_STATEMENTS) await sql.unsafe(statement);
+      for (const statement of SCHEMA_STATEMENTS) await sql.query(statement);
       for (const record of defaultRecords()) {
         await sql`
           INSERT INTO app_records (kind, id, data)
@@ -70,15 +70,16 @@ export async function deleteRecord(kind, id) {
 export async function replaceRecords(records) {
   await ensureSchema();
   const sql = getSql();
-  await sql.transaction(async tx => {
-    await tx`DELETE FROM attachments`;
-    await tx`DELETE FROM app_records`;
-    await tx`DELETE FROM mail_counters`;
-    for (const record of records) {
-      await tx`
-        INSERT INTO app_records (kind, id, data)
-        VALUES (${record.kind}, ${record.id}, ${JSON.stringify(record.data)}::jsonb)
-      `;
-    }
-  });
+  const queries = [
+    sql`DELETE FROM attachments`,
+    sql`DELETE FROM app_records`,
+    sql`DELETE FROM mail_counters`
+  ];
+  for (const record of records) {
+    queries.push(sql`
+      INSERT INTO app_records (kind, id, data)
+      VALUES (${record.kind}, ${record.id}, ${JSON.stringify(record.data)}::jsonb)
+    `);
+  }
+  await sql.transaction(queries);
 }

@@ -70,10 +70,10 @@ export default async function handler(req, res) {
     if (kind === 'mails') {
       const sql = getSql();
       const files = await sql`SELECT id, blob_url FROM attachments WHERE mail_id = ${id}`;
-      await sql.transaction(async tx => {
-        await tx`DELETE FROM attachments WHERE mail_id = ${id}`;
-        await tx`DELETE FROM app_records WHERE kind = 'mails' AND id = ${id}`;
-      });
+      await sql.transaction([
+        sql`DELETE FROM attachments WHERE mail_id = ${id}`,
+        sql`DELETE FROM app_records WHERE kind = 'mails' AND id = ${id}`
+      ]);
       for (const file of files) await deleteBlob(file.blob_url).catch(() => {});
       return send(res, 200, { ok: true });
     }

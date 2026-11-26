@@ -12,19 +12,20 @@ export default async function handler(req, res) {
     await ensureSchema();
     const sql = getSql();
     const files = await sql`SELECT blob_url FROM attachments`;
-    await sql.transaction(async tx => {
-      await tx`DELETE FROM app_sessions`;
-      await tx`DELETE FROM attachments`;
-      await tx`DELETE FROM app_records`;
-      await tx`DELETE FROM mail_counters`;
-      await tx`DELETE FROM app_users`;
-      for (const record of defaultRecords()) {
-        await tx`
-          INSERT INTO app_records (kind, id, data)
-          VALUES (${record.kind}, ${record.id}, ${JSON.stringify(record.data)}::jsonb)
-        `;
-      }
-    });
+    const queries = [
+      sql`DELETE FROM app_sessions`,
+      sql`DELETE FROM attachments`,
+      sql`DELETE FROM app_records`,
+      sql`DELETE FROM mail_counters`,
+      sql`DELETE FROM app_users`
+    ];
+    for (const record of defaultRecords()) {
+      queries.push(sql`
+        INSERT INTO app_records (kind, id, data)
+        VALUES (${record.kind}, ${record.id}, ${JSON.stringify(record.data)}::jsonb)
+      `);
+    }
+    await sql.transaction(queries);
     for (const file of files) await deleteBlob(file.blob_url).catch(() => {});
     return send(res, 200, { ok: true });
   } catch (error) {
