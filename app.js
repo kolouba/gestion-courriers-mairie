@@ -1,7 +1,7 @@
 'use strict';
 
 const APP_NAME = 'Gestion des courriers';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const DB_NAME = 'MairieCourriersDB';
 const DB_VERSION = 1;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -1448,6 +1448,24 @@ function blobToDataURL(blob) {
     reader.readAsDataURL(blob);
   });
 }
+function dataUrlToBlob(dataUrl) {
+  const value = String(dataUrl || '');
+  const comma = value.indexOf(',');
+  if (!value.startsWith('data:') || comma < 0) throw new Error('Le contenu d’une pièce jointe est invalide.');
+  const header = value.slice(5, comma).split(';');
+  const type = header.shift() || 'application/octet-stream';
+  const base64 = header.includes('base64');
+  const payload = value.slice(comma + 1);
+  try {
+    if (!base64) return new Blob([decodeURIComponent(payload)], { type });
+    const binary = atob(payload);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return new Blob([bytes], { type });
+  } catch {
+    throw new Error('Le contenu d’une pièce jointe est invalide.');
+  }
+}
 async function exportBackup() {
   if (!canManageSettings()) return toast('Seul un administrateur peut exporter une sauvegarde.', 'error');
   try {
@@ -1491,7 +1509,7 @@ async function importBackup(file) {
       location.reload();
       return;
     }
-    const attachments = await Promise.all(data.attachments.map(async item => ({ ...item, blob: await (await fetch(item.dataUrl)).blob() })));
+    const attachments = await Promise.all(data.attachments.map(async item => ({ ...item, blob: dataUrlToBlob(item.dataUrl) })));
     const db = await openDB();
     const tx = db.transaction(['users', 'directions', 'services', 'mails', 'attachments', 'meta'], 'readwrite');
     ['users', 'directions', 'services', 'mails', 'attachments', 'meta'].forEach(name => tx.objectStore(name).clear());

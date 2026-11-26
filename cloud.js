@@ -12,6 +12,25 @@
   const state = { enabled: false, checked: false, mode: '', hasUsers: false };
   const segment = value => encodeURIComponent(String(value));
 
+  function dataUrlToBlob(dataUrl) {
+    const value = String(dataUrl || '');
+    const comma = value.indexOf(',');
+    if (!value.startsWith('data:') || comma < 0) throw new CloudError('Le contenu d’une pièce jointe est invalide.', 400);
+    const header = value.slice(5, comma).split(';');
+    const type = header.shift() || 'application/octet-stream';
+    const base64 = header.includes('base64');
+    const payload = value.slice(comma + 1);
+    try {
+      if (!base64) return new Blob([decodeURIComponent(payload)], { type });
+      const binary = atob(payload);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      return new Blob([bytes], { type });
+    } catch {
+      throw new CloudError('Le contenu d’une pièce jointe est invalide.', 400);
+    }
+  }
+
   async function request(path, options = {}) {
     const headers = new Headers(options.headers || {});
     headers.set('Accept', 'application/json');
@@ -167,7 +186,7 @@
     });
     for (const attachment of backup.data.attachments || []) {
       if (!attachment.dataUrl) continue;
-      const blob = await (await fetch(attachment.dataUrl)).blob();
+      const blob = dataUrlToBlob(attachment.dataUrl);
       await uploadAttachment(attachment.mailId, new File([blob], attachment.name, { type: attachment.type || 'application/octet-stream' }));
     }
     await logout();

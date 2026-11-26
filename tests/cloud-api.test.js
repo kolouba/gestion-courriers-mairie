@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
 import { PGlite } from '@electric-sql/pglite';
 import { setSqlClientForTests } from '../api/_lib/db.js';
 import { setBlobAdapterForTests } from '../api/_lib/blob.js';
@@ -242,4 +244,58 @@ test('API cloud : authentification, rôles, archives, sauvegarde et réinitialis
   } finally {
     await db.close();
   }
+});
+
+test('Client cloud : restauration des pièces jointes sans fetch des URL data:', async () => {
+  const source = await readFile(new URL('../cloud.js', import.meta.url), 'utf8');
+  const calls = [];
+  const uploads = [];
+  class TestFile {
+    constructor(parts, name, options = {}) {
+      this.parts = parts;
+      this.name = name;
+      this.type = options.type || '';
+      this.size = parts.reduce((total, part) => total + part.size, 0);
+    }
+  }
+  const jsonResponse = payload => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => payload });
+  const context = {
+    window: {},
+    Headers,
+    Blob,
+    File: TestFile,
+    atob: value => Buffer.from(value, 'base64').toString('binary'),
+    fetch: async (path, options = {}) => {
+      calls.push({ path, method: options.method || 'GET' });
+      if (path === '/api/backup') return jsonResponse({ ok: true });
+      if (path === '/api/attachments') {
+        uploads.push(options.body);
+        return jsonResponse({ attachment: { id: 'file-test' } });
+      }
+      if (path === '/api/auth/logout') return jsonResponse({ ok: true });
+      throw new Error(`Appel inattendu: ${path}`);
+    }
+  };
+  vm.runInNewContext(source, context);
+  await context.window.CourriersCloud.importBackup({
+    app: 'MairieCourriers',
+    version: 1,
+    data: {
+      users: [], directions: [], services: [], mails: [], meta: [],
+      attachments: [
+        { mailId: 'mail-1', name: 'base64.txt', type: 'text/plain;charset=utf-8', dataUrl: `data:text/plain;charset=utf-8;base64,${Buffer.from('contenu base64').toString('base64')}` },
+        { mailId: 'mail-2', name: 'texte.txt', type: 'text/plain', dataUrl: `data:text/plain,${encodeURIComponent('contenu texte')}` }
+      ]
+    }
+  });
+  assert.deepEqual(calls, [
+    { path: '/api/backup', method: 'POST' },
+    { path: '/api/attachments', method: 'POST' },
+    { path: '/api/attachments', method: 'POST' },
+    { path: '/api/auth/logout', method: 'POST' }
+  ]);
+  assert.equal(uploads[0].name, 'base64.txt');
+  assert.equal(await uploads[0].parts[0].text(), 'contenu base64');
+  assert.equal(uploads[1].name, 'texte.txt');
+  assert.equal(await uploads[1].parts[0].text(), 'contenu texte');
 });

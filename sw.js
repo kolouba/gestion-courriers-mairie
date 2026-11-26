@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestion-courriers-v2.0.0';
+const CACHE_NAME = 'gestion-courriers-v2.0.1';
 const CORE = ['./', './index.html', './styles.css', './cloud.js', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
