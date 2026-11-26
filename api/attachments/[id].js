@@ -1,4 +1,4 @@
-import { deleteBlob } from '../_lib/blob.js';
+import { deleteBlob, getBlob } from '../_lib/blob.js';
 import { ensureSchema, getRecord, getSql } from '../_lib/db.js';
 import { canEditMail, requireUser } from '../_lib/auth.js';
 import { HttpError, errorResponse, idValue, requireClientHeader, requireMethod } from '../_lib/http.js';
@@ -26,9 +26,9 @@ export default async function handler(req, res) {
       return res.json({ ok: true });
     }
 
-    const response = await fetch(file.blob_url, { cache: 'no-store' });
-    if (!response.ok) throw new HttpError(502, 'Le fichier cloud est momentanément indisponible.');
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const stored = await getBlob(file.blob_url);
+    if (!stored) throw new HttpError(404, 'Le fichier cloud est introuvable.');
+    const buffer = stored.buffer;
     const safeName = file.name.replace(/[\r\n"]/g, '_');
     const inline = /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/plain)/i.test(file.mime_type);
     res.status(200);

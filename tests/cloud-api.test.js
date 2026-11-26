@@ -69,7 +69,15 @@ test('API cloud : authentification, rôles, archives, sauvegarde et réinitialis
   const db = new PGlite();
   setSqlClientForTests(sqlAdapter(db));
   setBlobAdapterForTests({
-    put: async (_name, body) => ({ url: `data:text/plain;base64,${Buffer.from(body).toString('base64')}` }),
+    put: async (_name, body, options) => {
+      assert.equal(options.access, 'private');
+      return { url: `data:text/plain;base64,${Buffer.from(body).toString('base64')}` };
+    },
+    get: async url => {
+      const match = /^data:([^;,]+)?;base64,(.*)$/.exec(url);
+      const buffer = Buffer.from(match[2], 'base64');
+      return { buffer, contentType: match[1] || 'application/octet-stream', size: buffer.length };
+    },
     delete: async () => {}
   });
   try {

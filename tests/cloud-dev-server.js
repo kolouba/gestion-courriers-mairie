@@ -50,6 +50,11 @@ setBlobAdapterForTests({
   put: async (_name, body, options) => ({
     url: `data:${options?.contentType || 'application/octet-stream'};base64,${Buffer.from(body).toString('base64')}`
   }),
+  get: async url => {
+    const match = /^data:([^;,]+)?;base64,(.*)$/.exec(url);
+    const buffer = Buffer.from(match[2], 'base64');
+    return { buffer, contentType: match[1] || 'application/octet-stream', size: buffer.length };
+  },
   delete: async () => {}
 });
 

@@ -47,7 +47,7 @@ export default async function handler(req, res) {
     if (Number(totals[0].total) + buffer.length > 40 * 1024 * 1024) throw new HttpError(413, 'Le total des pièces jointes ne doit pas dépasser 40 Mo sur la version cloud.');
     const id = `file-${randomBytes(12).toString('hex')}`;
     const safeName = name.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-120) || 'piece-jointe';
-    const blob = await putBlob(`courriers/${mailId}/${id}-${safeName}`, buffer, { access: 'public', addRandomSuffix: true, contentType: type });
+    const blob = await putBlob(`courriers/${mailId}/${id}-${safeName}`, buffer, { access: 'private', addRandomSuffix: true, contentType: type });
     const addedAt = new Date().toISOString();
     await sql`
       INSERT INTO attachments (id, mail_id, name, mime_type, size, blob_url, added_at, added_by)
